@@ -98,6 +98,16 @@ abstract final class PearMethod {
   /// [PearErrorCode.invalidRelayKey] and changes nothing.
   static const relaySetKeys = 'relay.setKeys';
 
+  /// Enables or disables generic third-peer relaying. Request
+  /// `{enabled, hostWhenReachable}`; reply is a peer-relay status map.
+  /// This relay carries opaque encrypted bytes and knows nothing about the
+  /// app payload. It uses reachable topic peers instead of any configured
+  /// central relay, and only engages after a direct attempt fails.
+  static const peerRelaySet = 'peerRelay.set';
+
+  /// Returns the current generic third-peer relay status map.
+  static const peerRelayStatus = 'peerRelay.status';
+
   /// Writes `p.data` (whole-payload base64, NOT chunked/streamed) to a new
   /// file inside the worklet's own storage and returns `{path}` — the
   /// file-path bulk seam (E4.4, codex #4 LOCKED): a primitive for moving
@@ -345,6 +355,11 @@ abstract final class PearEventName {
   /// `{topic, peer, relayed}`. Sent only on a change; see
   /// [PearConnection.relayed].
   static const connectionPath = 'connection.path';
+
+  /// Generic third-peer relay status changed. Payload is the same map as
+  /// [PearMethod.peerRelayStatus]'s reply: `{enabled, hosting, firewalled,
+  /// knownRelays, activeSessions, lastError?}`.
+  static const peerRelayStatus = 'peerRelay.status';
 
   /// A swarm-level lifecycle notice (joining, errors, …) not tied to one peer.
   static const swarmLifecycle = 'swarm.lifecycle';

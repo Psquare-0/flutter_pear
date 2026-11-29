@@ -41,6 +41,9 @@ const Method = {
   // Sets the relay by its PUBLIC key plus a 32-byte member seed (p.publicKey,
   // p.memberSeed, 64 hex each) -- see index.js's setRelayKeys.
   RELAY_SET_KEYS: 'relay.setKeys',
+  // Generic third-peer relay: {enabled, hostWhenReachable} -> status map.
+  PEER_RELAY_SET: 'peerRelay.set',
+  PEER_RELAY_STATUS: 'peerRelay.status',
   // File-path bulk seam (E4.4, codex #4 LOCKED): writes p.data (whole
   // payload, base64, NOT chunked/streamed) to a new file in this worklet's
   // storage and returns {path}. See schema.dart's PearMethod.bulkWriteFile.
@@ -101,6 +104,7 @@ const EventName = {
   // A connection's relayed value changed while it was open (a relayed one became
   // direct, or the reverse): {topic, peer, relayed}. Never sent for no change.
   CONNECTION_PATH: 'connection.path',
+  PEER_RELAY_STATUS: 'peerRelay.status',
   SWARM_LIFECYCLE: 'swarm.lifecycle',
   // A frame this side couldn't handle (unrecognized FrameType byte, or a
   // JSON frame that failed to parse) -- synthesized locally, never a real

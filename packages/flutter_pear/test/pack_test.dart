@@ -117,6 +117,7 @@ void main() {
       'autobase-recipes.js',
       'schema.js',
       'version.js',
+      'relay_peer.js',
     ]) {
       File(
         '${realPearEnd.path}/$name',
@@ -182,6 +183,7 @@ void main() {
       'autobase-recipes.js',
       'schema.js',
       'version.js',
+      'relay_peer.js',
     ]) {
       File(
         '${realPearEnd.path}/$name',

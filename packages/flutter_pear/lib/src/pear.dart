@@ -12,6 +12,7 @@ import 'drive.dart';
 import 'exceptions.dart';
 import 'lifecycle.dart';
 import 'pairing.dart';
+import 'peer_relay.dart';
 import 'platform_info.dart';
 import 'rpc.dart';
 import 'schema.dart';
@@ -413,6 +414,35 @@ class Pear {
     }
     return digits;
   }
+
+  /// Enables or disables generic third-peer relaying.
+  ///
+  /// Unlike [setRelayKey]/[setRelay], no relay is configured and no key is
+  /// shared: reachable peers in the same joined topics host a blind relay,
+  /// and a peer that cannot connect directly uses a relay public key learned
+  /// inside those topics. The relay carries opaque encrypted bytes and does
+  /// not inspect or change application data.
+  ///
+  /// Direct connections are always preferred. A relay is only used after
+  /// HyperDHT reports that holepunching failed.
+  Future<PearPeerRelayStatus> setPeerRelay(PearPeerRelayOptions options) async {
+    final result = await _rpc.call(PearMethod.peerRelaySet, {
+      'enabled': options.enabled,
+      'hostWhenReachable': options.hostWhenReachable,
+    });
+    return PearPeerRelayStatus.fromMap(result as Map);
+  }
+
+  /// Reads the current generic third-peer relay status once.
+  Future<PearPeerRelayStatus> peerRelayStatusOnce() async {
+    final result = await _rpc.call(PearMethod.peerRelayStatus);
+    return PearPeerRelayStatus.fromMap(result as Map);
+  }
+
+  /// Live status changes for the generic third-peer relay.
+  Stream<PearPeerRelayStatus> get peerRelayStatus => _rpc.events
+      .where((event) => event.name == PearEventName.peerRelayStatus)
+      .map((event) => PearPeerRelayStatus.fromMap(event.payload as Map));
 
   /// The Corestore-backed store for append-only [PearCore] logs (E5.2).
   PearStore get store => PearStore(_rpc);

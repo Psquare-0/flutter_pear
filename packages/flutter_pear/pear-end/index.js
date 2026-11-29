@@ -39,6 +39,7 @@ const fs = require('bare-fs')
 const path = require('bare-path')
 const { pipelinePromise, Writable, Transform } = require('streamx')
 const { Method, EventName, ErrorCode, SwarmState, FrameType, HandshakeField } = require('./schema')
+const createPeerRelay = require('./relay_peer')
 
 // Identifies this worklet process/generation. Generated once at boot, never
 // changes for as long as this worklet stays alive (which may span several
@@ -253,6 +254,8 @@ const RELAY_ARGON2_OPSLIMIT = 2
 const RELAY_ARGON2_MEMLIMIT = 64 * 1024 * 1024
 const ORIGINAL_DHT_KEY_PAIR = swarm.dht.defaultKeyPair
 let relayQueue = Promise.resolve() // relay.set calls apply in the order they arrive
+let ownerRelayPublicKey = null // the opt-in owner relay's server key, if any
+let peerRelay = null // generic third-peer relay, created below
 
 function relayKeyDigits (key) {
   const digits = typeof key === 'string' ? key.replace(/[\s-]/g, '') : ''
@@ -280,9 +283,32 @@ async function deriveRelayKeyPairs (digits) {
   return { server: derive('server'), member: derive('member') }
 }
 
+// One swarm, one relayThrough policy. The owner relay and the generic
+// third-peer relay can coexist without either overwriting the other:
+// a failed direct/holepunch attempt (force === true) prefers a discovered
+// peer relay, then falls back to the configured owner relay. Nothing is sent
+// on a connection that works directly.
+function installRelayThroughPolicy () {
+  if (ownerRelayPublicKey === null && (peerRelay === null || !peerRelay.isEnabled())) {
+    swarm.relayThrough = null
+    return
+  }
+  swarm.relayThrough = (force, s) => {
+    if (force === true && peerRelay !== null && peerRelay.isEnabled()) {
+      const relayPublicKey = peerRelay.pickRelayPublicKey()
+      if (relayPublicKey !== null) return relayPublicKey
+    }
+    if (ownerRelayPublicKey !== null && (force === true || (s && s.dht && s.dht.randomized === true))) {
+      return ownerRelayPublicKey
+    }
+    return null
+  }
+}
+
 function applyRelay (member, relayPublicKey) {
   swarm.dht.defaultKeyPair = member
-  swarm.relayThrough = (force, s) => (force || s.dht.randomized ? relayPublicKey : null)
+  ownerRelayPublicKey = relayPublicKey
+  installRelayThroughPolicy()
 }
 
 // Changes apply in arrival order; a failed one never blocks the next.
@@ -298,7 +324,8 @@ function setRelay (key) {
   return queueRelayChange(async () => {
     if (digits === null) {
       swarm.dht.defaultKeyPair = ORIGINAL_DHT_KEY_PAIR
-      swarm.relayThrough = null
+      ownerRelayPublicKey = null
+      installRelayThroughPolicy()
       return {}
     }
     const { server, member } = await deriveRelayKeyPairs(digits)
@@ -331,6 +358,11 @@ function setRelayKeys (p) {
     return { memberPublicKey: member.publicKey.toString('hex') }
   })
 }
+// Generic, payload-agnostic third-peer relay. It never sees app bytes: it
+// hosts a blind relay on reachable topic peers and hands HyperDHT a relay
+// public key only after a direct attempt has failed.
+peerRelay = createPeerRelay({ swarm, crypto, sodium, send, EventName })
+
 const connections = new Map() // peer public key (hex) -> connection, shared across topics
 // The largest datagram (Method.CONNECTION_SEND) that always fits one UDP packet: libudx's base
 // MTU 1200, minus its IPv6 header allowance 68, minus the 24 bytes secret-stream adds to a
@@ -1099,6 +1131,20 @@ async function handle ({ m, p }) {
     case Method.RELAY_SET_KEYS: {
       return setRelayKeys(p)
     }
+    // Generic third-peer relay. Enabling it joins one internal discovery
+    // swarm per joined app topic, so relay public keys are learned only by
+    // peers that already hold that topic key.
+    case Method.PEER_RELAY_SET: {
+      const status = await peerRelay.setOptions({
+        enabled: !!(p && p.enabled === true),
+        hostWhenReachable: !p || p.hostWhenReachable !== false
+      })
+      installRelayThroughPolicy()
+      return status
+    }
+    case Method.PEER_RELAY_STATUS: {
+      return peerRelay.status()
+    }
     case Method.ATTACH_INFO: {
       return {
         [HandshakeField.NONCE]: SESSION_NONCE,
@@ -1136,6 +1182,7 @@ async function handle ({ m, p }) {
         // Absent means announce, so callers that predate the flag are unchanged. A repeat join of
         // an already-joined topic keeps its first mode (the branches below never re-join).
         swarm.join(Buffer.from(p.topic, 'hex'), { server: p.server !== false, client: true })
+        peerRelay.onTopicJoined(p.topic)
         sendState(p.topic, SwarmState.DISCOVERING)
         tagUntaggedConnections()
       } else if (existing.connectedPeers.size > 0) {
@@ -1162,6 +1209,7 @@ async function handle ({ m, p }) {
     case Method.SWARM_LEAVE: {
       if (topics.has(p.topic)) {
         topics.delete(p.topic)
+        peerRelay.onTopicLeft(p.topic)
         await swarm.leave(Buffer.from(p.topic, 'hex'))
       }
       return { left: p.topic }

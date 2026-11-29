@@ -15,6 +15,9 @@ void main() {
     expect(PearMethod.dhtStatus, 'dht.status');
     expect(PearMethod.relaySet, 'relay.set');
     expect(PearMethod.relaySetKeys, 'relay.setKeys');
+    expect(PearMethod.peerRelaySet, 'peerRelay.set');
+    expect(PearMethod.peerRelayStatus, 'peerRelay.status');
+    expect(PearEventName.peerRelayStatus, 'peerRelay.status');
     expect(PearMethod.swarmPublicKey, 'swarm.publicKey');
     expect(PearMethod.connectionDestroy, 'connection.destroy');
     expect(PearMethod.peerRefuse, 'peer.refuse');
@@ -148,6 +151,15 @@ void main() {
     expect(jsValue('DHT_STATUS'), PearMethod.dhtStatus);
     expect(jsValue('RELAY_SET'), PearMethod.relaySet);
     expect(jsValue('RELAY_SET_KEYS'), PearMethod.relaySetKeys);
+    expect(jsValue('PEER_RELAY_SET'), PearMethod.peerRelaySet);
+    expect(jsValue('PEER_RELAY_STATUS'), PearMethod.peerRelayStatus);
+    expect(
+      RegExp("(?<![A-Za-z_])PEER_RELAY_STATUS: 'peerRelay.status'")
+          .allMatches(js)
+          .length,
+      2,
+      reason: 'peerRelay.status must be mirrored in Method and EventName',
+    );
     expect(jsValue('SWARM_PUBLIC_KEY'), PearMethod.swarmPublicKey);
     expect(jsValue('CONNECTION_DESTROY'), PearMethod.connectionDestroy);
     expect(jsValue('PEER_REFUSE'), PearMethod.peerRefuse);

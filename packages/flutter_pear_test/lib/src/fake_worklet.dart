@@ -15,6 +15,11 @@ import 'package:flutter_pear/src/swarm.dart' show PearConnection;
 
 part 'failure_injection.dart';
 
+// Kept as local wire strings so the fake stays usable with published
+// flutter_pear versions that predate the generic third-peer relay methods.
+const String _peerRelaySetMethod = 'peerRelay.set';
+const String _peerRelayStatusMethod = 'peerRelay.status';
+
 /// Thrown by [FakeBareWorklet]'s method handlers to produce a typed `err`
 /// response envelope -- mirrors how pear-end/index.js attaches `err.code`
 /// to a thrown JS `Error`.
@@ -193,6 +198,10 @@ class FakeBareWorklet implements WorkletIpc {
   /// sent. Setting either kind of relay clears the other's getter.
   String? get relayPublicKey => _relayPublicKey;
   String? _relayPublicKey;
+
+  /// Generic third-peer relay state. The fake hub needs no relay, but its
+  /// status shape must match pear-end so app tests can exercise the API.
+  bool _peerRelayEnabled = false;
   final Map<String, FakeBareWorklet> _connections = {}; // peer hex -> other
   final Map<String, Set<String>> _connectionTopics = {}; // peer hex -> topics
   final Set<String> _relayedPeers =
@@ -321,6 +330,14 @@ class FakeBareWorklet implements WorkletIpc {
     }
   }
 
+  Map<String, Object?> _peerRelayStatus() => {
+        'enabled': _peerRelayEnabled,
+        'hosting': false,
+        'firewalled': false,
+        'knownRelays': 0,
+        'activeSessions': 0,
+      };
+
   Future<Object?> _handle(String? method, Map params) async {
     switch (method) {
       case PearMethod.relaySet:
@@ -358,6 +375,11 @@ class FakeBareWorklet implements WorkletIpc {
         _relayKey = null;
         // The fake does no Ed25519: a fixed, obviously fake member public key.
         return {'memberPublicKey': 'ff' * 32};
+      case _peerRelaySetMethod:
+        _peerRelayEnabled = params['enabled'] == true;
+        return _peerRelayStatus();
+      case _peerRelayStatusMethod:
+        return _peerRelayStatus();
       case PearMethod.swarmPublicKey:
         return {'publicKey': peerKey};
       case PearMethod.dhtStatus:

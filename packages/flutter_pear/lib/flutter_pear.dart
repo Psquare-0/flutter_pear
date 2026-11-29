@@ -16,6 +16,7 @@ export 'src/error_catalog.dart';
 export 'src/exceptions.dart';
 export 'src/lifecycle.dart';
 export 'src/pairing.dart';
+export 'src/peer_relay.dart';
 export 'src/pear.dart';
 export 'src/platform_info.dart';
 // Only the pieces of the RPC schema that already appear in other exported
